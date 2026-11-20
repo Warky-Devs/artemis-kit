@@ -78,3 +78,4 @@ export const getAllExtensionsForMime = (pMime: string): string[] => {
   const mime = pMime.toLowerCase().trim();
   return MimeTypeList[mime]?.extensions ?? [];
 };
+export * from "./fileKind";
