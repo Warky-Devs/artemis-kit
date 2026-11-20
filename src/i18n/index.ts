@@ -7,6 +7,12 @@ import {
   CacheStats,
   I18nManager,
 } from "./types";
+import {
+  getDefaultLocale,
+  normalizeLocale,
+  onDefaultLocaleChange,
+  setDefaultLocale,
+} from "../strings/defaultLocale";
 
 /**
  * Creates an instance of the I18n manager with safe memory caching
@@ -452,8 +458,109 @@ const createI18nManager = (): I18nManager => {
     misses: stats.misses,
   });
 
+  // ---- Synchronous, offline-first layer (no DOM / IndexedDB access) ----
+  const bundles = new Map<string, Map<string, string>>();
+  const bundleVersions = new Map<string, number>();
+  let fallbackChain: string[] = ["en"];
+
+  const setLocale = (locale: string): void => setDefaultLocale(locale);
+  const getLocale = (): string => getDefaultLocale();
+  const onLocaleChange = (cb: (locale: string) => void): (() => void) =>
+    onDefaultLocaleChange(cb);
+
+  const registerBundle = (
+    locale: string,
+    messages: Record<string, string>,
+    version = 1
+  ): void => {
+    const loc = normalizeLocale(locale);
+    const existingVersion = bundleVersions.get(loc);
+    // Older versions never overwrite newer ones.
+    if (existingVersion !== undefined && version < existingVersion) return;
+    const bundle = bundles.get(loc) ?? new Map<string, string>();
+    for (const [k, v] of Object.entries(messages)) bundle.set(k, v);
+    bundles.set(loc, bundle);
+    bundleVersions.set(loc, version);
+  };
+
+  const setFallback = (locales: string[]): void => {
+    fallbackChain = locales.map(normalizeLocale);
+  };
+
+  /** fr-CA -> [fr-CA, fr] */
+  const withParents = (locale: string): string[] => {
+    const parts = locale.split("-");
+    const out: string[] = [];
+    for (let i = parts.length; i > 0; i--) out.push(parts.slice(0, i).join("-"));
+    return out;
+  };
+
+  const localeChain = (): string[] => {
+    const chain: string[] = [];
+    for (const l of [getLocale(), ...fallbackChain]) {
+      for (const c of withParents(l)) if (!chain.includes(c)) chain.push(c);
+    }
+    return chain;
+  };
+
+  const interpolate = (text: string, params?: Record<string, unknown>): string =>
+    params
+      ? text.replace(/\{([\w.-]+)\}/g, (m, name: string) =>
+          Object.prototype.hasOwnProperty.call(params, name) &&
+          params[name] !== undefined &&
+          params[name] !== null
+            ? String(params[name])
+            : m
+        )
+      : text;
+
+  const lookup = (
+    key: string,
+    loc: string,
+    count: number | undefined
+  ): string | undefined => {
+    const bundle = bundles.get(loc);
+    if (!bundle) return undefined;
+    if (count !== undefined) {
+      const category = new Intl.PluralRules(loc).select(count);
+      const plural = bundle.get(`${key}.${category}`) ?? bundle.get(`${key}.other`);
+      if (plural !== undefined) return plural;
+    }
+    return bundle.get(key);
+  };
+
+  const t = (
+    key: string,
+    params?: Record<string, unknown>,
+    defaultText?: string
+  ): string => {
+    const raw = params?.count;
+    const count = typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+    for (const loc of localeChain()) {
+      const found = lookup(key, loc, count);
+      if (found !== undefined) return interpolate(found, params);
+    }
+    return defaultText !== undefined ? interpolate(defaultText, params) : key;
+  };
+
+  const keys = (locale?: string): string[] =>
+    [...(bundles.get(normalizeLocale(locale ?? getLocale()))?.keys() ?? [])].sort();
+
+  const missingKeys = (locale: string, against = "en"): string[] => {
+    const have = new Set(keys(locale));
+    return keys(against).filter((k) => !have.has(k));
+  };
+
   // Complete the manager interface
   return {
+    setLocale,
+    getLocale,
+    onLocaleChange,
+    registerBundle,
+    setFallback,
+    t,
+    keys,
+    missingKeys,
     configure,
     registerStrings,
     getString,

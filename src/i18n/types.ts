@@ -95,6 +95,42 @@ export interface I18nManager {
 
   /** Get current cache statistics */
   getCacheStats(): CacheStats;
+
+  /** Set the active locale (shared with the strings locale formatters) */
+  setLocale(locale: string): void;
+
+  /** Get the active locale */
+  getLocale(): string;
+
+  /** Subscribe to active locale changes; returns an unsubscribe function */
+  onLocaleChange(cb: (locale: string) => void): () => void;
+
+  /** Register (merge) a synchronous message bundle for a locale */
+  registerBundle(
+    locale: string,
+    messages: Record<string, string>,
+    version?: number
+  ): void;
+
+  /** Set the fallback locale chain used after the active locale (default ["en"]) */
+  setFallback(locales: string[]): void;
+
+  /**
+   * Synchronous translate. Lookup: active locale (and its parent tags) ->
+   * fallback chain -> defaultText -> key. Interpolates `{name}`; with a numeric
+   * `count` param resolves `key.one|few|many|other` via Intl.PluralRules.
+   */
+  t(
+    key: string,
+    params?: Record<string, unknown>,
+    defaultText?: string
+  ): string;
+
+  /** Keys registered for a locale (default: active locale), sorted */
+  keys(locale?: string): string[];
+
+  /** Keys present in `against` (default "en") but missing from `locale` */
+  missingKeys(locale: string, against?: string): string[];
 }
 
 // Export types for external usage
