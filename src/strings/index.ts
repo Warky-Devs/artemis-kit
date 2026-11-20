@@ -11,3 +11,4 @@ export * from "./baseNumber";
 
 export * from "./text";
 export * from "./sql";
+export * from "./defaultLocale";

@@ -1,85 +1,196 @@
 /**
  * Comprehensive localization utilities for handling text, numbers, dates, and currencies
  */
+import { resolveLocale } from "./defaultLocale";
 
-// type LocaleConfig = {
-//     dateFormat: string;
-//     numberFormat: {
-//       decimal: string;
-//       thousands: string;
-//       precision: number;
-//     };
-//     currency: {
-//       symbol: string;
-//       position: 'prefix' | 'suffix';
-//     };
-//     pluralRules?: Intl.PluralRules;
-//   };
+/**
+ * Locale-aware formatters.
+ *
+ * `locale` is optional everywhere (pass `undefined`) and falls back to the
+ * default set with `setDefaultLocale`. Formatters that take a value accept
+ * `{ fallback }`: for `null`, `undefined`, `''`, `NaN` or invalid dates the
+ * fallback string is returned. Without a fallback, invalid numbers format as
+ * `NaN` and invalid dates throw a `RangeError`.
+ */
+type Locale = string | null | undefined;
+type WithFallback<T> = T & { /** Returned for null/undefined/''/NaN/invalid dates */ fallback?: string };
 
-// const defaultConfig: LocaleConfig = {
-//   dateFormat: 'YYYY-MM-DD',
-//   numberFormat: {
-//     decimal: '.',
-//     thousands: ',',
-//     precision: 2
-//   },
-//   currency: {
-//     symbol: '$',
-//     position: 'prefix'
-//   }
-// };
+const fixSpaces = (s: string): string => s.replace(/\u202f/g, " ");
+
+const toNumber = (value: unknown): number => {
+  if (value === null || value === undefined || value === "") return NaN;
+  return typeof value === "number" ? value : Number(value);
+};
+
 /**
  * Formats a number according to locale settings
  */
 export const formatNumber = (
-  value: number,
-  locale: string,
-  options?: Intl.NumberFormatOptions
+  value: number | null | undefined | "",
+  locale?: Locale,
+  options?: WithFallback<Intl.NumberFormatOptions>
 ): string => {
-  const formatter = new Intl.NumberFormat(locale, {
-    ...options,
-    useGrouping: true,
-  });
-  return formatter.format(value).replace(/\u202f/g, " ");
+  const { fallback, ...opts } = options ?? {};
+  const n = toNumber(value);
+  if (Number.isNaN(n) && fallback !== undefined) return fallback;
+  return fixSpaces(
+    new Intl.NumberFormat(resolveLocale(locale), {
+      ...opts,
+      useGrouping: true,
+    }).format(n)
+  );
 };
 
 /**
- * Formats currency according to locale settings
+ * Formats currency according to locale settings. Fraction digits come from
+ * the currency itself via `Intl` (JPY 0, USD 2, KWD 3).
  */
 export const formatCurrency = (
-  value: number,
-  locale: string,
-  currency: string
+  value: number | null | undefined | "",
+  locale: Locale,
+  currency: string,
+  options?: WithFallback<Intl.NumberFormatOptions>
 ): string => {
-  const formatter = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: currency,
-    currencyDisplay: "symbol",
-  });
-  return formatter.format(value).replace(/\u202f/g, " ");
+  const { fallback, ...opts } = options ?? {};
+  const n = toNumber(value);
+  if (Number.isNaN(n) && fallback !== undefined) return fallback;
+  return fixSpaces(
+    new Intl.NumberFormat(resolveLocale(locale), {
+      currencyDisplay: "symbol",
+      ...opts,
+      style: "currency",
+      currency,
+    }).format(n)
+  );
+};
+
+const BARE_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Converts Date | string | number to a valid Date or null. A bare
+ * `YYYY-MM-DD` string is a local calendar day (not UTC midnight).
+ */
+const toDate = (value: unknown): { date: Date; bareDay: boolean } | null => {
+  if (value === null || value === undefined || value === "") return null;
+  let date: Date;
+  let bareDay = false;
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === "string") {
+    const m = BARE_DAY.exec(value.trim());
+    if (m) {
+      const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      date = new Date(y, mo - 1, d);
+      if (y < 100) date.setFullYear(y);
+      if (
+        date.getFullYear() !== y ||
+        date.getMonth() !== mo - 1 ||
+        date.getDate() !== d
+      ) {
+        return null;
+      }
+      bareDay = true;
+    } else {
+      date = new Date(value);
+    }
+  } else if (typeof value === "number") {
+    date = new Date(value);
+  } else {
+    return null;
+  }
+  return Number.isNaN(date.getTime()) ? null : { date, bareDay };
+};
+
+const DATE_FIELDS = [
+  "dateStyle",
+  "timeStyle",
+  "weekday",
+  "era",
+  "year",
+  "month",
+  "day",
+  "dayPeriod",
+  "hour",
+  "minute",
+  "second",
+  "fractionalSecondDigits",
+  "timeZoneName",
+] as const;
+
+const hasFields = (o: Intl.DateTimeFormatOptions): boolean =>
+  DATE_FIELDS.some((k) => (o as Record<string, unknown>)[k] !== undefined);
+
+const formatDateWith = (
+  value: unknown,
+  locale: Locale,
+  options: WithFallback<Intl.DateTimeFormatOptions> | undefined,
+  defaults: Intl.DateTimeFormatOptions
+): string => {
+  const { fallback, ...opts } = options ?? {};
+  const parsed = toDate(value);
+  if (!parsed) {
+    if (fallback !== undefined) return fallback;
+    throw new RangeError("Invalid date");
+  }
+  const merged: Intl.DateTimeFormatOptions = hasFields(opts)
+    ? opts
+    : { ...defaults, ...opts };
+  // A bare calendar day has no zone: never shift it with timeZone.
+  if (parsed.bareDay) delete merged.timeZone;
+  return new Intl.DateTimeFormat(resolveLocale(locale), merged).format(
+    parsed.date
+  );
 };
 
 /**
- * Formats a date according to locale settings
+ * Formats a date according to locale settings. Accepts Date | string | number;
+ * bare `YYYY-MM-DD` is a local calendar day (`timeZone` is ignored for it).
  */
 export const formatDate = (
-  date: Date,
-  locale: string,
-  options?: Intl.DateTimeFormatOptions
-): string => {
-  return new Intl.DateTimeFormat(locale, options).format(date);
-};
+  date: Date | string | number | null | undefined,
+  locale?: Locale,
+  options?: WithFallback<Intl.DateTimeFormatOptions>
+): string => formatDateWith(date, locale, options, {});
+
+/**
+ * Formats date and time (default `dateStyle: "medium"`, `timeStyle: "short"`).
+ * Supports `timeZone`.
+ */
+export const formatDateTime = (
+  date: Date | string | number | null | undefined,
+  locale?: Locale,
+  options?: WithFallback<Intl.DateTimeFormatOptions>
+): string =>
+  formatDateWith(date, locale, options, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+/**
+ * Formats time of day (default `timeStyle: "short"`). Supports `timeZone`.
+ */
+export const formatTime = (
+  date: Date | string | number | null | undefined,
+  locale?: Locale,
+  options?: WithFallback<Intl.DateTimeFormatOptions>
+): string => formatDateWith(date, locale, options, { timeStyle: "short" });
 
 /**
  * Formats relative time (e.g., "2 days ago")
  */
 export const formatRelativeTime = (
-  value: number,
+  value: number | null | undefined,
   unit: Intl.RelativeTimeFormatUnit,
-  locale: string
+  locale?: Locale,
+  options?: { fallback?: string }
 ): string => {
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  return rtf.format(value, unit);
+  const n = toNumber(value);
+  if (!Number.isFinite(n) && options?.fallback !== undefined) {
+    return options.fallback;
+  }
+  return new Intl.RelativeTimeFormat(resolveLocale(locale), {
+    numeric: "auto",
+  }).format(n, unit);
 };
 
 /**
@@ -87,10 +198,10 @@ export const formatRelativeTime = (
  */
 export const getPlural = (
   count: number,
-  locale: string,
+  locale: Locale,
   forms: { [key: string]: string }
 ): string => {
-  const pluralRules = new Intl.PluralRules(locale);
+  const pluralRules = new Intl.PluralRules(resolveLocale(locale));
   const rule = pluralRules.select(count);
   return forms[rule] || forms["other"];
 };
@@ -100,10 +211,10 @@ export const getPlural = (
  */
 export const formatList = (
   items: string[],
-  locale: string,
+  locale?: Locale,
   type: "conjunction" | "disjunction" = "conjunction"
 ): string => {
-  return new Intl.ListFormat(locale, { type }).format(items);
+  return new Intl.ListFormat(resolveLocale(locale), { type }).format(items);
 };
 
 /**
@@ -112,38 +223,48 @@ export const formatList = (
 export const compareStrings = (
   str1: string,
   str2: string,
-  locale: string
+  locale?: Locale
 ): number => {
-  return new Intl.Collator(locale).compare(str1, str2);
+  return new Intl.Collator(resolveLocale(locale)).compare(str1, str2);
 };
 
 /**
  * Formats percentages according to locale
  */
 export const formatPercent = (
-  value: number,
-  locale: string,
-  decimals: number = 0
+  value: number | null | undefined | "",
+  locale?: Locale,
+  decimals: number = 0,
+  options?: { fallback?: string }
 ): string => {
-  return new Intl.NumberFormat(locale, {
+  const n = toNumber(value);
+  if (Number.isNaN(n) && options?.fallback !== undefined) {
+    return options.fallback;
+  }
+  return new Intl.NumberFormat(resolveLocale(locale), {
     style: "percent",
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(value);
+  }).format(n);
 };
 
 /**
  * Formats units according to locale
  */
 export const formatUnit = (
-  value: number,
+  value: number | null | undefined | "",
   unit: string,
-  locale: string
+  locale?: Locale,
+  options?: { fallback?: string }
 ): string => {
-  return new Intl.NumberFormat(locale, {
+  const n = toNumber(value);
+  if (Number.isNaN(n) && options?.fallback !== undefined) {
+    return options.fallback;
+  }
+  return new Intl.NumberFormat(resolveLocale(locale), {
     style: "unit",
     unit: unit,
-  }).format(value);
+  }).format(n);
 };
 
 /**
