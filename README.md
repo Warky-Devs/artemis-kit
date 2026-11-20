@@ -82,15 +82,22 @@ import { ... } from "@warkypublic/artemis-kit/strings"
 | `snakeCase` | `(sentence)` | Convert to snake_case |
 | `reverseSnakeCase` | `(sentence)` | snake_case → camelCase |
 | `splitCamelCase` | `(sentence)` | camelCase → space-separated words |
-| `formatNumber` | `(value, locale, options?)` | Locale-aware number formatting via `Intl` |
-| `formatCurrency` | `(value, locale, currency)` | Locale-aware currency formatting |
-| `formatDate` | `(date, locale, options?)` | Locale-aware date formatting |
-| `formatRelativeTime` | `(value, unit, locale)` | Relative time e.g. "2 days ago" |
-| `formatPercent` | `(value, locale, decimals?)` | Locale-aware percent formatting |
-| `formatUnit` | `(value, unit, locale)` | Locale-aware unit formatting |
-| `formatList` | `(items, locale, type?)` | Locale-aware list formatting |
-| `getPlural` | `(count, locale, forms)` | Plural form selection via `Intl.PluralRules` |
-| `compareStrings` | `(str1, str2, locale)` | Locale-aware string comparison |
+| `formatNumber` | `(value, locale?, options?)` | Locale-aware number formatting via `Intl` |
+| `formatCurrency` | `(value, locale, currency, options?)` | Currency; decimals from `Intl` (JPY 0, KWD 3) |
+| `formatDate` | `(date, locale?, options?)` | `Date \| string \| number`; bare `YYYY-MM-DD` = local calendar day |
+| `formatDateTime` | `(date, locale?, options?)` | Default `dateStyle: medium`, `timeStyle: short`; supports `timeZone` |
+| `formatTime` | `(date, locale?, options?)` | Default `timeStyle: short`; supports `timeZone` |
+| `formatRelativeTime` | `(value, unit, locale?, options?)` | Relative time e.g. "2 days ago" |
+| `formatPercent` | `(value, locale?, decimals?, options?)` | Locale-aware percent formatting |
+| `formatUnit` | `(value, unit, locale?, options?)` | Locale-aware unit formatting |
+| `formatList` | `(items, locale?, type?)` | Locale-aware list formatting |
+| `setDefaultLocale` / `getDefaultLocale` | `(locale)` / `()` | Default for every omitted `locale`; shared with `i18n.setLocale`; `onDefaultLocaleChange(cb)` subscribes |
+| `sqlString` | `(value)` | `'...'` literal, `'` doubled; throws on NUL |
+| `likeEscape` | `(value)` | Escape `\`, `%`, `_` for LIKE |
+| `sqlIdent` | `(name)` | `"..."` identifier, `"` doubled; rejects empty/NUL |
+| `splitFilterValues` | `(raw)` | Array as-is, CSV split + trimmed, empties dropped |
+| `getPlural` | `(count, locale?, forms)` | Plural form selection via `Intl.PluralRules` |
+| `compareStrings` | `(str1, str2, locale?)` | Locale-aware string comparison |
 | `parseNumberWords` | `(text, locale)` | Word to digit ("two" → 2), supports en-US/af-ZA |
 | `handleBiDi` | `(text)` | Wrap text in Unicode BiDi markers |
 | `humanFileSize` | `(bytes)` | Bytes to human-readable size |
@@ -110,6 +117,10 @@ import { ... } from "@warkypublic/artemis-kit/strings"
 | `toBaseN` | `(num, base?)` | `number`\|`BigInt` → string in base N (2-36), default base 36 |
 | `tryFromBaseN` | `(str, base?, fallback?)` | `fromBaseN` with fallback on error |
 | `tryToBaseN` | `(num, base?, fallback?)` | `toBaseN` with fallback on error |
+
+**Formatter `fallback`:** pass `{ fallback: "—" }` in `options` to get it for `null`, `undefined`, `""`, `NaN` or invalid dates. Without it invalid dates throw `RangeError` and invalid numbers format as `NaN`. Bare `YYYY-MM-DD` ignores `timeZone`.
+
+**SQL helpers:** prefer parameterised queries; use only where a SQL string is the only option. Assumes standard SQL / PostgreSQL with `standard_conforming_strings = on`; never emits `E'...'`.
 
 ---
 
@@ -411,6 +422,23 @@ LRU memory cache + IndexedDB persistence, auto-fetches from server on miss/versi
 i18n.configure({ apiUrl: "/api/translations", maxCacheSize: 1000, cacheTTL: 86400000 })
 ```
 
+**Synchronous layer** (offline-first, SSR safe, no DOM/IndexedDB; `_t`/`_tt` unchanged):
+
+| Export | Signature | Description |
+|---|---|---|
+| `i18n.setLocale` / `getLocale` | `(locale)` / `()` | Active locale; shared with `strings` `setDefaultLocale` |
+| `i18n.onLocaleChange` | `(cb)` | Subscribe; returns unsubscribe |
+| `i18n.registerBundle` | `(locale, messages, version?)` | Merge `{ key: text }`; older versions ignored |
+| `i18n.setFallback` | `(locales)` | Chain after active locale (default `["en"]`) |
+| `i18n.t` | `(key, params?, defaultText?)` | `{name}` interpolation; missing param stays `{name}` |
+| `i18n.keys` | `(locale?)` | Sorted registered keys |
+| `i18n.missingKeys` | `(locale, against = "en")` | Keys in `against` missing from `locale` |
+
+- Lookup: active locale → parent tags (`fr-CA` → `fr`) → fallback chain → `defaultText` → key.
+- Plurals: `t(key, { count })` picks `key.one|few|many|other` via `Intl.PluralRules` (falls back to `key.other`, then `key`).
+- Tags normalised (`fr_ca` → `fr-CA`).
+- UI libraries: feed their loader from the same data, e.g. `registerBundle(locale, messages)` then read `i18n.keys(locale)` / `i18n.t`, and re-render on `onLocaleChange`.
+
 ---
 
 ### `mime`
@@ -425,17 +453,29 @@ import { ... } from "@warkypublic/artemis-kit/mime"
 | `getExtFromFilename` | `(filename)` | Filename → extension |
 | `isValidExtForMime` | `(mime, ext)` | Validate extension against MIME type |
 | `getAllExtensionsForMime` | `(mime)` | All valid extensions for MIME type |
+| `getFileKind` | `(contentType?, filename?)` | Coarse `FileKind`: MIME first, extension fallback, else `other` |
+| `isPreviewable` | `(kind)` | True for audio, code, image, pdf, text, video |
+| `registerFileKinds` | `(map)` | Add/override `{ ext: kind }` for the extension fallback |
+
+`FileKind`: `archive` `audio` `code` `document` `image` `other` `pdf` `presentation` `spreadsheet` `text` `video`.
+Decisions: `.webm` → video (unless MIME is audio), `.csv` → spreadsheet, `.svg` → image, `.md` → text, `.html` → code.
+`getFileKind` has its own small table and does not load the full MIME list.
 
 ---
 
 ### `dom`
 ```ts
-import { openFileLink } from "@warkypublic/artemis-kit/dom"
+import { openFileLink, resizeImage } from "@warkypublic/artemis-kit/dom"
 ```
 
 | Function | Signature | Description |
 |---|---|---|
 | `openFileLink` | `(url)` | Trigger file download via hidden anchor click (browser only) |
+| `resizeImage` | `(file, options?)` | Downscale to `File` (browser only) |
+
+**`resizeImage` options:** `{ maxSize = 256, quality = 0.85, type = "image/webp", keepIfSmaller = true }`
+- Longest side ≤ `maxSize`, never upscales, ≥ 1px; re-encodes (EXIF dropped), extension rewritten.
+- Returns the input unchanged for non-images, SVG, no DOM/canvas (no throw), decode/encode failure, wrong output type, or (no downscale and not smaller).
 
 ---
 
@@ -450,8 +490,39 @@ import { ... } from "@warkypublic/artemis-kit/promise"
 | `debounce` | `(fn, wait)` | Debounce function by ms |
 | `throttle` | `(fn, limit)` | Throttle function by ms |
 | `measureTime` | `(fn)` | Measure async fn execution: `{ result, duration }` |
+| `sleep` | `(ms, signal?)` | Delay; rejects `AbortError` on abort |
+| `retry` | `(fn(attempt), options?)` | Retry async fn; throws last error |
+| `fetchWithRetry` | `(url, init?, options?)` | `fetch` + retry on network errors and 502/503/504 |
+| `singleFlight` | `(fn)` | Concurrent callers share one in-flight promise |
 
 **`WaitUntil` options:** `{ timeout?: number (default 5000), interval?: number (default 100) }`
+
+**`retry` options:** `attempts = 3`, `delay = 500`, `backoff = "fixed" | "exponential"`, `factor = 2`, `maxDelay`, `jitter` (0..1, shortens delay), `shouldRetry(error, attempt)`, `onRetry(error, attempt, nextDelay)`, `signal`.
+- `shouldRetry` false → throws immediately. `attempt` is 1-based.
+
+**`fetchWithRetry`:** adds `retryStatuses` (default `[502, 503, 504]`). Other statuses (incl. 4xx) return immediately; exhausted retryable status returns the last `Response`; exhausted network error throws.
+
+**`singleFlight`:** slot clears on settle; rejection reaches all waiters, next call runs again.
+
+---
+
+### `recurrence`
+```ts
+import { buildRrule, parseRrule, describeRrule } from "@warkypublic/artemis-kit/recurrence"
+```
+
+| Function | Signature | Description |
+|---|---|---|
+| `defaultRecurrence` | `()` | Non-recurring `RecurrenceForm` |
+| `buildRrule` | `(form, start)` | RRULE string (no prefix) or `null` for `NONE`; throws on invalid interval (1..9999), count (1..99999), until |
+| `parseRrule` | `(rrule)` | Form; tolerates `RRULE:`; unsupported shapes → `NONE` |
+| `weekdayOrdinal` | `(start)` | Nth weekday of month, `-1` = last |
+| `describeRrule` | `(rrule, { locale? })` | Localised text; default locale from `setDefaultLocale` |
+| `registerRecurrenceMessages` | `(language, messages)` | Add a language (built in: `en`, `af`) |
+
+- Output: WEEKLY always has `BYDAY` (default start day, Monday-first); MONTHLY weekday → `BYDAY=<ordinal><DAY>`; `UNTIL=YYYYMMDD`; `INTERVAL` omitted when 1.
+- Supported: `FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY` (parse only), `COUNT`, `UNTIL`, `WKST` (ignored). Out of scope: `BYSETPOS`, `BYMONTH`, etc.
+- Weekdays `0 = Sunday`; local calendar dates.
 
 ---
 
