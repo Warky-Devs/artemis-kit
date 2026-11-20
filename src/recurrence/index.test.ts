@@ -190,3 +190,94 @@ describe("describeRrule", () => {
     );
   });
 });
+
+import { expandRrule } from "./index";
+
+const ymd = (ds: Date[]) =>
+  ds.map((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+
+describe("expandRrule", () => {
+  const mon = new Date(2024, 0, 15, 9, 30); // Mon 15 Jan 2024 09:30
+
+  it("returns the start for non-recurring rules and respects the range", () => {
+    expect(expandRrule("", mon)).toEqual([mon]);
+    expect(expandRrule("", mon, { from: new Date(2024, 1, 1) })).toEqual([]);
+  });
+
+  it("expands daily with interval, COUNT and preserves time", () => {
+    const r = expandRrule("FREQ=DAILY;INTERVAL=2;COUNT=3", mon);
+    expect(ymd(r)).toEqual(["2024-01-15", "2024-01-17", "2024-01-19"]);
+    expect(r.every((d) => d.getHours() === 9 && d.getMinutes() === 30)).toBe(true);
+  });
+
+  it("COUNT counts from start, not from `from`", () => {
+    const r = expandRrule("FREQ=DAILY;COUNT=5", mon, { from: new Date(2024, 0, 18) });
+    expect(ymd(r)).toEqual(["2024-01-18", "2024-01-19"]);
+  });
+
+  it("UNTIL is inclusive for the whole day", () => {
+    const r = expandRrule("FREQ=DAILY;UNTIL=20240117", mon);
+    expect(ymd(r)).toEqual(["2024-01-15", "2024-01-16", "2024-01-17"]);
+  });
+
+  it("applies `to` and `limit`", () => {
+    expect(ymd(expandRrule("FREQ=DAILY", mon, { to: new Date(2024, 0, 17, 23) }))).toEqual([
+      "2024-01-15", "2024-01-16", "2024-01-17",
+    ]);
+    expect(expandRrule("FREQ=DAILY", mon, { limit: 4 })).toHaveLength(4);
+    expect(expandRrule("FREQ=DAILY", mon, { limit: 0 })).toEqual([]);
+    expect(expandRrule("FREQ=DAILY", mon)).toHaveLength(100);
+  });
+
+  it("expands weekly with BYDAY in Monday-first weeks and interval", () => {
+    const r = expandRrule("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR,SU;COUNT=6", mon);
+    expect(ymd(r)).toEqual([
+      "2024-01-15", "2024-01-19", "2024-01-21", // week 1 (Mon-Sun)
+      "2024-01-29", "2024-02-02", "2024-02-04", // week 3
+    ]);
+  });
+
+  it("weekly never emits dates before start in the first week", () => {
+    const wed = new Date(2024, 0, 17);
+    const r = expandRrule("FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=3", wed);
+    expect(ymd(r)).toEqual(["2024-01-17", "2024-01-19", "2024-01-22"]);
+  });
+
+  it("monthly by day skips months without that day", () => {
+    const r = expandRrule("FREQ=MONTHLY;COUNT=4", new Date(2024, 0, 31));
+    expect(ymd(r)).toEqual(["2024-01-31", "2024-03-31", "2024-05-31", "2024-07-31"]);
+  });
+
+  it("monthly by weekday handles Nth and last", () => {
+    expect(ymd(expandRrule("FREQ=MONTHLY;BYDAY=3MO;COUNT=3", mon))).toEqual([
+      "2024-01-15", "2024-02-19", "2024-03-18",
+    ]);
+    expect(ymd(expandRrule("FREQ=MONTHLY;BYDAY=-1MO;COUNT=3", new Date(2024, 0, 29)))).toEqual([
+      "2024-01-29", "2024-02-26", "2024-03-25",
+    ]);
+  });
+
+  it("monthly BYMONTHDAY is honoured", () => {
+    expect(ymd(expandRrule("FREQ=MONTHLY;BYMONTHDAY=1;COUNT=2", new Date(2024, 0, 1)))).toEqual([
+      "2024-01-01", "2024-02-01",
+    ]);
+  });
+
+  it("yearly skips 29 Feb in non-leap years", () => {
+    expect(ymd(expandRrule("FREQ=YEARLY;COUNT=3", new Date(2024, 1, 29)))).toEqual([
+      "2024-02-29", "2028-02-29", "2032-02-29",
+    ]);
+    expect(ymd(expandRrule("FREQ=YEARLY;INTERVAL=2;COUNT=2", mon))).toEqual([
+      "2024-01-15", "2026-01-15",
+    ]);
+  });
+
+  it("round-trips with buildRrule", () => {
+    const rule = buildRrule(form({ freq: "MONTHLY", monthly: "weekday", end: "count", count: 3 }), mon)!;
+    expect(ymd(expandRrule(rule, mon))).toEqual(["2024-01-15", "2024-02-19", "2024-03-18"]);
+  });
+
+  it("rejects an invalid start", () => {
+    expect(() => expandRrule("FREQ=DAILY", new Date("x"))).toThrow();
+  });
+});

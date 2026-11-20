@@ -24,8 +24,8 @@
     "gzip": 2900
   },
   "index.js": {
-    "bytes": 4900,
-    "gzip": 1800
+    "bytes": 5600,
+    "gzip": 2100
   },
   "llm.js": {
     "bytes": 3000,
@@ -48,15 +48,15 @@
     "gzip": 1400
   },
   "recurrence.js": {
-    "bytes": 7400,
-    "gzip": 2800
+    "bytes": 9600,
+    "gzip": 3500
   },
   "sorting.js": {
     "bytes": 1400,
     "gzip": 700
   },
   "strings.js": {
-    "bytes": 19500,
-    "gzip": 6600
+    "bytes": 22000,
+    "gzip": 7400
   }
 }

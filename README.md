@@ -516,6 +516,7 @@ import { buildRrule, parseRrule, describeRrule } from "@warkypublic/artemis-kit/
 | `defaultRecurrence` | `()` | Non-recurring `RecurrenceForm` |
 | `buildRrule` | `(form, start)` | RRULE string (no prefix) or `null` for `NONE`; throws on invalid interval (1..9999), count (1..99999), until |
 | `parseRrule` | `(rrule)` | Form; tolerates `RRULE:`; unsupported shapes → `NONE` |
+| `expandRrule` | `(rrule, start, { from?, to?, limit = 100 })` | Occurrence `Date[]`; `start` is first; `COUNT` counts from `start`; `UNTIL` inclusive; impossible dates skipped; non-recurring → `[start]` |
 | `weekdayOrdinal` | `(start)` | Nth weekday of month, `-1` = last |
 | `describeRrule` | `(rrule, { locale? })` | Localised text; default locale from `setDefaultLocale` |
 | `registerRecurrenceMessages` | `(language, messages)` | Add a language (built in: `en`, `af`) |

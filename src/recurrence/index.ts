@@ -302,3 +302,129 @@ export const describeRrule = (
 
   return head;
 };
+
+// ---------------------------------------------------------------------------
+// Expansion
+// ---------------------------------------------------------------------------
+
+export interface ExpandOptions {
+  /** Inclusive lower bound (default: `start`) */
+  from?: Date;
+  /** Inclusive upper bound (default: none; bounded by COUNT/UNTIL/limit) */
+  to?: Date;
+  /** Maximum occurrences returned (default 100) */
+  limit?: number;
+}
+
+/** Hard cap on iterated periods so malformed ranges can never loop forever. */
+const MAX_PERIODS = 100000;
+
+const withTime = (start: Date, y: number, m: number, d: number): Date =>
+  new Date(y, m, d, start.getHours(), start.getMinutes(), start.getSeconds(), start.getMilliseconds());
+
+/** Date of the Nth (1..4) or last (-1) `weekday` in a month, or null. */
+const nthWeekday = (y: number, m: number, weekday: number, ord: number): number | null => {
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  if (ord === -1) {
+    const lastDow = new Date(y, m, daysInMonth).getDay();
+    return daysInMonth - ((lastDow - weekday + 7) % 7);
+  }
+  const firstDow = new Date(y, m, 1).getDay();
+  const day = 1 + ((weekday - firstDow + 7) % 7) + (ord - 1) * 7;
+  return day <= daysInMonth ? day : null;
+};
+
+/**
+ * Expands an RRULE into occurrence dates (local calendar, time of `start`
+ * preserved). `start` is the first occurrence when it matches the rule.
+ * COUNT is counted from `start`, not from `from`. UNTIL is inclusive for the
+ * whole day. Impossible dates (31st in short months, 29 Feb in non-leap
+ * years) are skipped as in RFC 5545. Non-recurring rules return `[start]`.
+ */
+export const expandRrule = (
+  rrule: string,
+  start: Date,
+  { from, to, limit = 100 }: ExpandOptions = {}
+): Date[] => {
+  if (!(start instanceof Date) || Number.isNaN(start.getTime())) {
+    throw new Error("start must be a valid Date");
+  }
+  const form = parseRrule(rrule);
+  const lower = from ?? start;
+  const out: Date[] = [];
+  const maxCount = form.end === "count" ? form.count : Infinity;
+  const untilEnd =
+    form.end === "until"
+      ? (() => {
+          const u = parseDay(form.until)!;
+          return new Date(u.getFullYear(), u.getMonth(), u.getDate(), 23, 59, 59, 999);
+        })()
+      : null;
+
+  let produced = 0;
+  let done = false;
+  /** Returns false once iteration must stop. */
+  const emit = (d: Date): boolean => {
+    if (d < start) return true;
+    if (untilEnd && d > untilEnd) return (done = true), false;
+    if (to && d > to) return (done = true), false;
+    produced++;
+    if (d >= lower) out.push(d);
+    if (produced >= maxCount || out.length >= limit) return (done = true), false;
+    return true;
+  };
+
+  if (form.freq === "NONE") {
+    emit(start);
+    return out;
+  }
+  if (limit <= 0) return out;
+
+  const upper = rrule.toUpperCase();
+  const byDay = /BYDAY=(-?\d+)(SU|MO|TU|WE|TH|FR|SA)/.exec(upper);
+  const byMonthDay = /BYMONTHDAY=(\d{1,2})/.exec(upper);
+  const y0 = start.getFullYear();
+  const m0 = start.getMonth();
+
+  for (let k = 0; k < MAX_PERIODS && !done; k++) {
+    const step = k * form.interval;
+    const days: Date[] = [];
+    switch (form.freq) {
+      case "DAILY":
+        days.push(withTime(start, y0, m0, start.getDate() + step));
+        break;
+      case "WEEKLY": {
+        const weekdays = form.weekdays.length ? form.weekdays : [start.getDay()];
+        const mondayOffset = (start.getDay() + 6) % 7;
+        for (const wd of MONDAY_FIRST.filter((d) => weekdays.includes(d))) {
+          const offset = (wd + 6) % 7;
+          days.push(withTime(start, y0, m0, start.getDate() - mondayOffset + step * 7 + offset));
+        }
+        break;
+      }
+      case "MONTHLY": {
+        const y = y0 + Math.floor((m0 + step) / 12);
+        const m = (m0 + step) % 12;
+        let day: number | null;
+        if (form.monthly === "weekday") {
+          day = byDay
+            ? nthWeekday(y, m, DAY_CODES.indexOf(byDay[2]), Number(byDay[1]))
+            : null;
+        } else {
+          day = byMonthDay ? Number(byMonthDay[1]) : start.getDate();
+          if (day > new Date(y, m + 1, 0).getDate()) day = null;
+        }
+        if (day !== null) days.push(withTime(start, y, m, day));
+        break;
+      }
+      case "YEARLY": {
+        const y = y0 + step;
+        const d = withTime(start, y, m0, start.getDate());
+        if (d.getMonth() === m0) days.push(d);
+        break;
+      }
+    }
+    for (const d of days) if (!emit(d)) break;
+  }
+  return out;
+};
