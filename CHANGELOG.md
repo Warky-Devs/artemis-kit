@@ -1,5 +1,11 @@
 # @warkypublic/artemis-kit
 
+## 1.2.0
+
+### Minor Changes
+
+- 518cd29: a few new stuff
+
 ## 1.1.1
 
 ### Patch Changes
