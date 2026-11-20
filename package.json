@@ -20,7 +20,8 @@
     "./llm": "./src/llm/index.ts",
     "./collections": "./src/collections/index.ts",
     "./sorting": "./src/sorting/index.ts",
-    "./recurrence": "./src/recurrence/index.ts"
+    "./recurrence": "./src/recurrence/index.ts",
+    "./validation": "./src/validation/index.ts"
   },
   "typesVersions": {
     "*": {
@@ -65,6 +66,9 @@
       ],
       "recurrence": [
         "./src/recurrence/index.ts"
+      ],
+      "validation": [
+        "./src/validation/index.ts"
       ]
     }
   },
@@ -87,7 +91,8 @@
       "./llm": "./dist/llm.js",
       "./collections": "./dist/collections.js",
       "./sorting": "./dist/sorting.js",
-      "./recurrence": "./dist/recurrence.js"
+      "./recurrence": "./dist/recurrence.js",
+      "./validation": "./dist/validation.js"
     },
     "typesVersions": {
       "*": {
@@ -132,6 +137,9 @@
         ],
         "recurrence": [
           "./dist/recurrence.d.ts"
+        ],
+        "validation": [
+          "./dist/validation.d.ts"
         ]
       }
     }

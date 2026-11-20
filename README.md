@@ -535,6 +535,36 @@ import { buildRrule, parseRrule, describeRrule } from "@warkypublic/artemis-kit/
 
 ---
 
+### `validation`
+```ts
+import { all, optional, required, isEmail, isPhone, isZaId } from "@warkypublic/artemis-kit/validation"
+```
+
+A `Validator<T>` is `(value) => string | null`: `null` = valid, else a stable error code to localise. Format validators reject non-strings.
+
+| Export | Signature | Code(s) |
+|---|---|---|
+| `all` / `any` | `(...validators)` | first failing code / first validator's code if none pass |
+| `optional` | `(validator)` | skips null, undefined, blank, `[]` |
+| `withCode` | `(code, validator)` | replaces the code |
+| `required` | `(value)` | `required` |
+| `minLength` / `maxLength` | `(n)` | `minLength` / `maxLength` |
+| `matches` | `(regex, code = "pattern")` | `pattern` |
+| `oneOf` / `range` | `(allowed)` / `(min, max)` | `oneOf` / `range` |
+| `isEmail` | `(value)` | `email.invalid` (ASCII only; no IDN or quoted local parts) |
+| `isUrl` | `({ protocols = ["http","https"] })(value)` | `url.invalid` |
+| `isPhone` | `({ defaultRegion?: "ZA" })(value)` | `phone.invalid` |
+| `normalizePhone` | `(value, { defaultRegion? })` | E.164 string or `null` |
+| `isZaId` | `(value)` | `zaId.invalid` |
+| `parseZaId` | `(value, now?)` | `{ birthDate, gender, citizen }` or `null` |
+| `luhn` | `(digits)` | boolean |
+| `validateObject` | `(obj, schema)` | `{ field: code }` or `null` |
+
+- Phone: E.164 (8-15 digits); `00` prefix accepted; `defaultRegion: "ZA"` accepts `0821234567`. `+27` must be followed by 9 digits starting 1-8. No per-country tables.
+- ZA ID: 13 digits, valid birth date, citizenship digit `0`/`1`, Luhn check; century is the latest not in the future.
+
+---
+
 ### `logger`
 ```ts
 import { createLogger } from "@warkypublic/artemis-kit/logger"

@@ -21,6 +21,7 @@ export default defineConfig({
         logger: resolve(__dirname, "src/logger/index.ts"),
         llm: resolve(__dirname, "src/llm/index.ts"),
         recurrence: resolve(__dirname, "src/recurrence/index.ts"),
+        validation: resolve(__dirname, "src/validation/index.ts"),
       },
       formats: ["es"],
       fileName: (format, entryname) => {
