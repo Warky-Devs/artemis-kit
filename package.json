@@ -19,7 +19,8 @@
     "./logger": "./src/logger/index.ts",
     "./llm": "./src/llm/index.ts",
     "./collections": "./src/collections/index.ts",
-    "./sorting": "./src/sorting/index.ts"
+    "./sorting": "./src/sorting/index.ts",
+    "./recurrence": "./src/recurrence/index.ts"
   },
   "typesVersions": {
     "*": {
@@ -61,6 +62,9 @@
       ],
       "sorting": [
         "./src/sorting/index.ts"
+      ],
+      "recurrence": [
+        "./src/recurrence/index.ts"
       ]
     }
   },
@@ -82,7 +86,8 @@
       "./logger": "./dist/logger.js",
       "./llm": "./dist/llm.js",
       "./collections": "./dist/collections.js",
-      "./sorting": "./dist/sorting.js"
+      "./sorting": "./dist/sorting.js",
+      "./recurrence": "./dist/recurrence.js"
     },
     "typesVersions": {
       "*": {
@@ -124,6 +129,9 @@
         ],
         "sorting": [
           "./dist/sorting.d.ts"
+        ],
+        "recurrence": [
+          "./dist/recurrence.d.ts"
         ]
       }
     }

@@ -20,6 +20,7 @@ export default defineConfig({
         i18n: resolve(__dirname, "src/i18n/index.ts"),
         logger: resolve(__dirname, "src/logger/index.ts"),
         llm: resolve(__dirname, "src/llm/index.ts"),
+        recurrence: resolve(__dirname, "src/recurrence/index.ts"),
       },
       formats: ["es"],
       fileName: (format, entryname) => {
@@ -30,6 +31,10 @@ export default defineConfig({
       },
     },
     rollupOptions: {
+      output: {
+        // Stable shared-chunk names so scripts/bundle-budgets.json can key them.
+        chunkFileNames: "[name].js",
+      },
       onwarn(warning, warn) {
         if (warning.code === "EVAL") throw new Error(warning.message);
         warn(warning);

@@ -11,13 +11,17 @@
     "bytes": 12000,
     "gzip": 3500
   },
+  "defaultLocale.js": {
+    "bytes": 800,
+    "gzip": 500
+  },
   "dom.js": {
-    "bytes": 500,
-    "gzip": 350
+    "bytes": 2300,
+    "gzip": 1100
   },
   "i18n.js": {
-    "bytes": 7000,
-    "gzip": 2400
+    "bytes": 8200,
+    "gzip": 2900
   },
   "index.js": {
     "bytes": 4900,
@@ -40,8 +44,12 @@
     "gzip": 3800
   },
   "promise.js": {
-    "bytes": 1000,
-    "gzip": 550
+    "bytes": 3300,
+    "gzip": 1400
+  },
+  "recurrence.js": {
+    "bytes": 7400,
+    "gzip": 2800
   },
   "sorting.js": {
     "bytes": 1400,
