@@ -41,9 +41,8 @@ export function timeStringToSeconds(timeStr: string): number {
   }
 
   // Parse numbers and validate ranges
-  let hours = 0,
-    minutes = 0,
-    seconds = 0;
+  let hours = 0;
+  let minutes: number, seconds: number;
 
   if (parts.length === 3) {
     // HH:MM:SS format

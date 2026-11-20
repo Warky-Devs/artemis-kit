@@ -1,6 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { i18n, _t, _tt } from "./index";
-import type { I18nManager } from "./types";
+import { i18n } from "./index";
 
 // Mock IndexedDB
 const indexedDB = {

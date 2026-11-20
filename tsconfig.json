@@ -3,8 +3,14 @@
     "declaration": true,
     "target": "ES6",
     "declarationDir": "./dist",
-    "moduleResolution": "node",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "lib": ["ES6", "DOM","ESNext"],
-    "emitDeclarationOnly": false
-  }
+    "emitDeclarationOnly": false,
+    "strict": false,
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
 }

@@ -1,7 +1,11 @@
 {
-  "base64.js": {
+  "base64-chunk.js": {
     "bytes": 2200,
     "gzip": 800
+  },
+  "base64.js": {
+    "bytes": 400,
+    "gzip": 300
   },
   "collections.js": {
     "bytes": 850,
@@ -11,9 +15,9 @@
     "bytes": 12000,
     "gzip": 3500
   },
-  "defaultLocale.js": {
+  "defaultLocale-chunk.js": {
     "bytes": 800,
-    "gzip": 500
+    "gzip": 550
   },
   "dom.js": {
     "bytes": 2300,
@@ -35,9 +39,13 @@
     "bytes": 1800,
     "gzip": 850
   },
-  "mime.js": {
+  "mime-chunk.js": {
     "bytes": 205000,
     "gzip": 26000
+  },
+  "mime.js": {
+    "bytes": 500,
+    "gzip": 350
   },
   "object.js": {
     "bytes": 11500,
@@ -55,9 +63,13 @@
     "bytes": 1400,
     "gzip": 700
   },
-  "strings.js": {
+  "strings-chunk.js": {
     "bytes": 22000,
     "gzip": 7400
+  },
+  "strings.js": {
+    "bytes": 3000,
+    "gzip": 1400
   },
   "validation.js": {
     "bytes": 4800,

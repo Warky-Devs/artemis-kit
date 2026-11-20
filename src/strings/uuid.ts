@@ -6,16 +6,13 @@ import { v4 as uuidv4 } from "uuid";
  * @returns {string} Returns a UUID string.
  */
 export function getUUID(): string {
-  let uuid = "";
   try {
-    uuid = crypto.randomUUID();
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (e) {
+    return crypto.randomUUID();
+  } catch {
     const d = new Date();
     const rnd = Math.random() * 100 * (Math.random() * 10);
-    uuid = `${d.getTime()}${rnd}`;
+    return `${d.getTime()}${rnd}`;
   }
-  return uuid;
 }
 
 /**

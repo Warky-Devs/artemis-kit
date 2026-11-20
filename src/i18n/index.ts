@@ -147,7 +147,7 @@ const createI18nManager = (): I18nManager => {
       return Promise.resolve();
     }
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const request = indexedDB.open(DB_NAME, CURRENT_VERSION);
 
       request.onerror = () => {
@@ -184,7 +184,7 @@ const createI18nManager = (): I18nManager => {
   const loadCacheFromDb = async (): Promise<void> => {
     if (!db) return;
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const transaction = db!.transaction([STORE_NAME], "readonly");
       const store = transaction.objectStore(STORE_NAME);
       const request = store.getAll();
@@ -305,7 +305,7 @@ const createI18nManager = (): I18nManager => {
     // If no IndexedDB, we're done
     if (!db) return;
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const transaction = db!.transaction([STORE_NAME], "readwrite");
       const store = transaction.objectStore(STORE_NAME);
 
@@ -430,7 +430,7 @@ const createI18nManager = (): I18nManager => {
     // If no IndexedDB, we're done
     if (!db) return;
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const transaction = db!.transaction([STORE_NAME], "readwrite");
       const store = transaction.objectStore(STORE_NAME);
       const request = store.clear();
