@@ -173,6 +173,8 @@ export const retry = async <T>(
 export interface FetchWithRetryOptions extends RetryOptions {
   /** HTTP statuses that trigger a retry (default 502, 503, 504) */
   retryStatuses?: number[];
+  /** Per-attempt timeout in ms; a timed-out attempt is aborted and retried */
+  timeout?: number;
 }
 
 class RetryableStatusError extends Error {
@@ -187,6 +189,7 @@ class RetryableStatusError extends Error {
  * immediately. When retries are exhausted on a retryable status the last
  * Response is returned (not thrown); exhausted network errors throw the last
  * error. `init.signal` is used for aborting unless `options.signal` is set.
+ * With `timeout`, each attempt is aborted after that many ms (TimeoutError).
  */
 export const fetchWithRetry = async (
   url: RequestInfo | URL,
@@ -198,7 +201,13 @@ export const fetchWithRetry = async (
   try {
     return await retry(
       async () => {
-        const res = await fetch(url, init);
+        const res = options.timeout
+          ? await withTimeout(
+              (s) => fetch(url, { ...init, signal: s }),
+              options.timeout,
+              { signal }
+            )
+          : await fetch(url, init);
         if (statuses.includes(res.status)) throw new RetryableStatusError(res);
         return res;
       },
@@ -233,4 +242,209 @@ export const singleFlight = <A extends unknown[], T>(
     }
     return inflight;
   };
+};
+
+/** Rejection reason used by `withTimeout`. */
+export class TimeoutError extends Error {
+  constructor(message = "Operation timed out") {
+    super(message);
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * Rejects with `TimeoutError` if the task does not settle within `ms`.
+ * Pass a function to receive an `AbortSignal` that is aborted on timeout or
+ * when the optional external `signal` aborts, so the underlying work can stop.
+ * A plain promise cannot be cancelled; it is only raced.
+ */
+export const withTimeout = <T>(
+  task: Promise<T> | ((signal: AbortSignal) => Promise<T>),
+  ms: number,
+  options: { signal?: AbortSignal } = {}
+): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const controller = new AbortController();
+    const { signal } = options;
+    let settled = false;
+
+    const cleanup = () => {
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      const err = abortError(signal);
+      cleanup();
+      controller.abort(err);
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      const err = new TimeoutError();
+      cleanup();
+      controller.abort(err);
+      reject(err);
+    }, ms);
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    let promise: Promise<T>;
+    try {
+      promise = typeof task === "function" ? task(controller.signal) : task;
+    } catch (e) {
+      cleanup();
+      reject(e);
+      return;
+    }
+    promise.then(
+      (v) => {
+        if (settled) return;
+        cleanup();
+        resolve(v);
+      },
+      (e) => {
+        if (settled) return;
+        cleanup();
+        reject(e);
+      }
+    );
+  });
+
+const assertConcurrency = (n: number): void => {
+  if (n !== Infinity && (!Number.isInteger(n) || n < 1)) {
+    throw new RangeError("concurrency must be an integer >= 1 or Infinity");
+  }
+};
+
+/**
+ * Returns a limiter that runs at most `concurrency` tasks at a time; extra
+ * tasks queue in call order.
+ */
+export const pLimit = (concurrency: number) => {
+  assertConcurrency(concurrency);
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const next = () => {
+    active--;
+    queue.shift()?.();
+  };
+  return <T>(fn: () => Promise<T> | T): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const run = () => {
+        active++;
+        Promise.resolve()
+          .then(fn)
+          .then(resolve, reject)
+          .finally(next);
+      };
+      if (active < concurrency) run();
+      else queue.push(run);
+    });
+};
+
+export interface PMapOptions {
+  /** Max parallel calls (default Infinity) */
+  concurrency?: number;
+  /** Stop starting new calls and reject on the first error (default true) */
+  stopOnError?: boolean;
+  /** Abort: no new calls start and the result rejects with AbortError */
+  signal?: AbortSignal;
+}
+
+/**
+ * Maps `items` through `fn` with a concurrency limit. Results keep input
+ * order. With `stopOnError: false` all items run and failures are thrown
+ * together as an `AggregateError`.
+ */
+export const pMap = async <T, R>(
+  items: Iterable<T>,
+  fn: (item: T, index: number) => Promise<R> | R,
+  options: PMapOptions = {}
+): Promise<R[]> => {
+  const { concurrency = Infinity, stopOnError = true, signal } = options;
+  assertConcurrency(concurrency);
+  const list = [...items];
+  const results = new Array<R>(list.length);
+  const errors: unknown[] = [];
+  let index = 0;
+  let stopped = false;
+  let firstError: { error: unknown } | null = null;
+
+  const worker = async () => {
+    while (!stopped && index < list.length) {
+      if (signal?.aborted) {
+        stopped = true;
+        return;
+      }
+      const i = index++;
+      try {
+        results[i] = await fn(list[i], i);
+      } catch (error) {
+        if (stopOnError) {
+          firstError ??= { error };
+          stopped = true;
+          return;
+        }
+        errors.push(error);
+      }
+    }
+  };
+
+  const workers = Math.min(concurrency, list.length);
+  await Promise.all(Array.from({ length: workers }, worker));
+
+  if (firstError) throw (firstError as { error: unknown }).error;
+  if (signal?.aborted) throw abortError(signal);
+  if (errors.length) throw new AggregateError(errors, `${errors.length} item(s) failed`);
+  return results;
+};
+
+export interface MemoizeAsyncOptions<A extends unknown[]> {
+  /** Result lifetime in ms after the promise fulfils (default Infinity) */
+  ttl?: number;
+  /** Cache key from arguments (default JSON.stringify(args)) */
+  key?: (...args: A) => string;
+}
+
+/**
+ * Caches async results per key for `ttl` ms. Concurrent calls with the same
+ * key share one in-flight promise; rejections are never cached. The returned
+ * function has `clear(key?)` to drop one or all entries.
+ */
+export const memoizeAsync = <A extends unknown[], T>(
+  fn: (...args: A) => Promise<T>,
+  options: MemoizeAsyncOptions<A> = {}
+): ((...args: A) => Promise<T>) & { clear: (key?: string) => void } => {
+  const ttl = options.ttl ?? Infinity;
+  const keyOf = options.key ?? ((...args: A) => JSON.stringify(args));
+  const cache = new Map<string, { promise: Promise<T>; expires: number }>();
+
+  const memoized = (...args: A): Promise<T> => {
+    const key = keyOf(...args);
+    const hit = cache.get(key);
+    if (hit && hit.expires > Date.now()) return hit.promise;
+
+    const entry = {
+      promise: Promise.resolve().then(() => fn(...args)),
+      expires: Infinity,
+    };
+    cache.set(key, entry);
+    entry.promise.then(
+      () => {
+        if (cache.get(key) === entry) entry.expires = Date.now() + ttl;
+      },
+      () => {
+        if (cache.get(key) === entry) cache.delete(key);
+      }
+    );
+    return entry.promise;
+  };
+  memoized.clear = (key?: string) => (key === undefined ? cache.clear() : void cache.delete(key));
+  return memoized;
 };

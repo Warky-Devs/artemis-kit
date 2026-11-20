@@ -44,8 +44,8 @@
     "gzip": 3800
   },
   "promise.js": {
-    "bytes": 3300,
-    "gzip": 1400
+    "bytes": 6600,
+    "gzip": 2500
   },
   "recurrence.js": {
     "bytes": 9600,

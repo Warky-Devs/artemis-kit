@@ -494,6 +494,10 @@ import { ... } from "@warkypublic/artemis-kit/promise"
 | `retry` | `(fn(attempt), options?)` | Retry async fn; throws last error |
 | `fetchWithRetry` | `(url, init?, options?)` | `fetch` + retry on network errors and 502/503/504 |
 | `singleFlight` | `(fn)` | Concurrent callers share one in-flight promise |
+| `withTimeout` | `(promise \| fn(signal), ms, { signal? })` | Reject `TimeoutError` after `ms`; fn form gets an `AbortSignal` aborted on timeout |
+| `pLimit` | `(concurrency)` | Limiter: `limit(() => task)` runs at most N at once |
+| `pMap` | `(items, fn(item, i), options?)` | Concurrent map, input order kept |
+| `memoizeAsync` | `(fn, { ttl?, key? })` | TTL cache + shared in-flight; rejections not cached; `.clear(key?)` |
 
 **`WaitUntil` options:** `{ timeout?: number (default 5000), interval?: number (default 100) }`
 
@@ -501,6 +505,10 @@ import { ... } from "@warkypublic/artemis-kit/promise"
 - `shouldRetry` false → throws immediately. `attempt` is 1-based.
 
 **`fetchWithRetry`:** adds `retryStatuses` (default `[502, 503, 504]`). Other statuses (incl. 4xx) return immediately; exhausted retryable status returns the last `Response`; exhausted network error throws.
+
+**`pMap` options:** `concurrency = Infinity`, `stopOnError = true` (first error rejects, no new calls), `signal`. With `stopOnError: false` all items run and failures throw one `AggregateError`.
+
+**`fetchWithRetry` `timeout`:** per-attempt ms; hung attempt is aborted (`TimeoutError`) and retried.
 
 **`singleFlight`:** slot clears on settle; rejection reaches all waiters, next call runs again.
 
